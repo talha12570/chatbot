@@ -94,10 +94,14 @@ if prompt := st.chat_input("Apna sawal yahan likhein..."):
             "model": MODEL,
             "messages": messages,
             "temperature": 0.7,
-            "max_tokens": 500,
-            "stream": False
+            "max_tokens": 1200,
+            "stream": False,
+            "reasoning": {
+                "effort": "minimal"
+            }
         }
 
+        response = None
         try:
             with requests.post(
                 API_URL,
@@ -108,15 +112,13 @@ if prompt := st.chat_input("Apna sawal yahan likhein..."):
 
                 response.raise_for_status()
                 data = response.json()
-                full_response = (
-                    data.get("choices", [{}])[0]
-                    .get("message", {})
-                    .get("content")
-                )
+                choice = data.get("choices", [{}])[0]
+                message = choice.get("message", {})
+                full_response = message.get("content")
 
-                if not full_response or not full_response.strip():
-                    st.error("Model returned an empty response.")
-                    st.json(data)
+                if not isinstance(full_response, str) or not full_response.strip():
+                    st.error("Model did not generate a final answer.")
+                    st.caption(f"Finish reason: {choice.get('finish_reason', 'unknown')}")
                     st.stop()
 
                 response_placeholder.markdown(full_response)
