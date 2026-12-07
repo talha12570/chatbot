@@ -12,7 +12,7 @@ st.set_page_config(
 
 # ---------------- OPENROUTER CONFIG ----------------
 
-MODEL = "google/gemma-4-26b-a4b-it:free"
+MODEL = "openrouter/free"
 
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -39,7 +39,7 @@ st.caption("Your AI assistant powered by OpenRouter.")
 
 with st.sidebar:
     st.title("Settings")
-    st.write("Model: Gemma 4 26B A4B")
+    st.write(f"Model: {MODEL}")
     st.caption("API Provider: OpenRouter")
 
     if st.button("Clear Conversation", use_container_width=True):
