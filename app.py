@@ -1,6 +1,5 @@
 import streamlit as st
 import requests
-import json
 
 # ---------------- PAGE CONFIG ----------------
 
@@ -79,7 +78,6 @@ if prompt := st.chat_input("Apna sawal yahan likhein..."):
     with st.chat_message("assistant"):
 
         response_placeholder = st.empty()
-        full_response = ""
 
         headers = {
             "Authorization": f"Bearer {API_KEY}",
@@ -97,7 +95,7 @@ if prompt := st.chat_input("Apna sawal yahan likhein..."):
             "messages": messages,
             "temperature": 0.7,
             "max_tokens": 500,
-            "stream": True
+            "stream": False
         }
 
         try:
@@ -105,52 +103,23 @@ if prompt := st.chat_input("Apna sawal yahan likhein..."):
                 API_URL,
                 headers=headers,
                 json=payload,
-                stream=True,
                 timeout=(15, 120)
             ) as response:
 
                 response.raise_for_status()
+                data = response.json()
+                full_response = (
+                    data.get("choices", [{}])[0]
+                    .get("message", {})
+                    .get("content")
+                )
 
-                for line in response.iter_lines(decode_unicode=True):
-
-                    if not line:
-                        continue
-
-                    if isinstance(line, bytes):
-                        line = line.decode("utf-8")
-
-                    if not line.startswith("data:"):
-                        continue
-
-                    data = line[5:].strip()
-
-                    if data == "[DONE]":
-                        break
-
-                    try:
-                        chunk = json.loads(data)
-
-                        content = (
-                            chunk.get("choices", [{}])[0]
-                            .get("delta", {})
-                            .get("content")
-                        )
-
-                        if content:
-                            full_response += content
-
-                            response_placeholder.markdown(
-                                full_response + "▌"
-                            )
-
-                    except (json.JSONDecodeError, IndexError, KeyError):
-                        continue
-
-                if not full_response:
-                    raise ValueError("The model returned an empty response.")
+                if not full_response or not full_response.strip():
+                    st.error("Model returned an empty response.")
+                    st.json(data)
+                    st.stop()
 
                 response_placeholder.markdown(full_response)
-
                 st.session_state.messages.append({
                     "role": "assistant",
                     "content": full_response
