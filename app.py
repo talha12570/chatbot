@@ -1,3 +1,4 @@
+
 import streamlit as st
 import requests
 
@@ -9,11 +10,11 @@ st.set_page_config(
     layout="centered"
 )
 
-# ---------------- OPENROUTER CONFIG ----------------
+# ---------------- GROQ CONFIG ----------------
 
-MODEL = "openrouter/free"
+MODEL = "openai/gpt-oss-20b"
 
-API_URL = "https://openrouter.ai/api/v1/chat/completions"
+API_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 SYSTEM_PROMPT = """
 You are a helpful and intelligent AI assistant.
@@ -34,12 +35,12 @@ RESPONSE STYLE:
 # ---------------- STREAMLIT UI ----------------
 
 st.title("💬 Roman Urdu AI")
-st.caption("Your AI assistant powered by OpenRouter.")
+st.caption("Your AI assistant powered by Groq.")
 
 with st.sidebar:
     st.title("Settings")
     st.write(f"Model: {MODEL}")
-    st.caption("API Provider: OpenRouter")
+    st.caption("API Provider: Groq")
 
     if st.button("Clear Conversation", use_container_width=True):
         st.session_state.messages = []
@@ -48,9 +49,9 @@ with st.sidebar:
 # ---------------- API KEY ----------------
 
 try:
-    API_KEY = st.secrets["OPENROUTER_API_KEY"]
+    API_KEY = st.secrets["GROQ_API_KEY"]
 except Exception:
-    st.error("OpenRouter API key is missing. Configure Streamlit Secrets.")
+    st.error("Groq API key is missing. Configure Streamlit Secrets.")
     st.stop()
 
 # ---------------- CHAT HISTORY ----------------
@@ -81,9 +82,7 @@ if prompt := st.chat_input("Apna sawal yahan likhein..."):
 
         headers = {
             "Authorization": f"Bearer {API_KEY}",
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://streamlit.io",
-            "X-Title": "Roman Urdu AI"
+            "Content-Type": "application/json"
         }
 
         messages = [
@@ -94,14 +93,12 @@ if prompt := st.chat_input("Apna sawal yahan likhein..."):
             "model": MODEL,
             "messages": messages,
             "temperature": 0.7,
-            "max_tokens": 1200,
-            "stream": False,
-            "reasoning": {
-                "effort": "minimal"
-            }
+            "max_completion_tokens": 1200,
+            "stream": False
         }
 
         response = None
+
         try:
             with requests.post(
                 API_URL,
@@ -111,25 +108,34 @@ if prompt := st.chat_input("Apna sawal yahan likhein..."):
             ) as response:
 
                 response.raise_for_status()
+
                 data = response.json()
+
                 choice = data.get("choices", [{}])[0]
                 message = choice.get("message", {})
                 full_response = message.get("content")
 
                 if not isinstance(full_response, str) or not full_response.strip():
                     st.error("Model did not generate a final answer.")
-                    st.caption(f"Finish reason: {choice.get('finish_reason', 'unknown')}")
+                    st.caption(
+                        f"Finish reason: {choice.get('finish_reason', 'unknown')}"
+                    )
+                    st.json(data)
                     st.stop()
 
                 response_placeholder.markdown(full_response)
+
                 st.session_state.messages.append({
                     "role": "assistant",
                     "content": full_response
                 })
 
-        except requests.exceptions.HTTPError as e:
-            st.error(f"OpenRouter API error: {e}")
-            st.caption(response.text[:500] if response is not None else "")
+        except requests.exceptions.HTTPError:
+            st.error(f"Groq API error: {response.status_code}")
+            st.caption(response.text[:1000])
+
+        except requests.exceptions.Timeout:
+            st.error("Request timed out. Please try again.")
 
         except requests.exceptions.RequestException as e:
             st.error(f"Connection error: {e}")
