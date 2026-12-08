@@ -2,19 +2,10 @@
 import streamlit as st
 import requests
 
-# ---------------- PAGE CONFIG ----------------
+# ---------------- CONFIGURATION ----------------
 
-st.set_page_config(
-    page_title="Roman Urdu AI",
-    page_icon="💬",
-    layout="centered"
-)
-
-# ---------------- GROQ CONFIG ----------------
-
-MODEL = "openai/gpt-oss-20b"
-
-API_URL = "https://api.groq.com/openai/v1/chat/completions"
+MODEL = "meta-llama/llama-3.1-8b-instruct"
+API_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 SYSTEM_PROMPT = """
 You are a helpful and intelligent AI assistant.
@@ -32,113 +23,119 @@ RESPONSE STYLE:
 - Always keep responses within 3-5 lines.
 """
 
-# ---------------- STREAMLIT UI ----------------
+# ---------------- PAGE CONFIGURATION ----------------
 
-st.title("💬 Roman Urdu AI")
-st.caption("Your AI assistant powered by Groq.")
+st.set_page_config(
+    page_title="Roman Urdu AI Chatbot",
+    page_icon="🤖",
+    layout="centered"
+)
 
-with st.sidebar:
-    st.title("Settings")
-    st.write(f"Model: {MODEL}")
-    st.caption("API Provider: Groq")
+st.title("🤖 Roman Urdu AI Chatbot")
+st.caption("Powered by Llama 3.1 8B Instruct")
 
-    if st.button("Clear Conversation", use_container_width=True):
-        st.session_state.messages = []
-        st.rerun()
-
-# ---------------- API KEY ----------------
-
-try:
-    API_KEY = st.secrets["GROQ_API_KEY"]
-except Exception:
-    st.error("Groq API key is missing. Configure Streamlit Secrets.")
-    st.stop()
-
-# ---------------- CHAT HISTORY ----------------
+# ---------------- SESSION STATE ----------------
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-# Display previous messages
+# ---------------- SIDEBAR ----------------
+
+with st.sidebar:
+    st.header("Settings")
+
+    if st.button("Clear Chat", use_container_width=True):
+        st.session_state.messages = []
+        st.rerun()
+
+    st.caption("Model: Llama 3.1 8B Instruct")
+
+# ---------------- DISPLAY CHAT HISTORY ----------------
+
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
 # ---------------- CHAT INPUT ----------------
 
-if prompt := st.chat_input("Apna sawal yahan likhein..."):
+user_input = st.chat_input("Apna message likhein...")
 
+if user_input:
+
+    # Save and display user message
     st.session_state.messages.append({
         "role": "user",
-        "content": prompt
+        "content": user_input
     })
 
     with st.chat_message("user"):
-        st.markdown(prompt)
+        st.markdown(user_input)
 
+    # Generate assistant response
     with st.chat_message("assistant"):
 
-        response_placeholder = st.empty()
-
-        headers = {
-            "Authorization": f"Bearer {API_KEY}",
-            "Content-Type": "application/json"
-        }
-
-        messages = [
-            {"role": "system", "content": SYSTEM_PROMPT}
-        ] + st.session_state.messages
-
-        payload = {
-            "model": MODEL,
-            "messages": messages,
-            "temperature": 0.7,
-            "max_completion_tokens": 1200,
-            "stream": False
-        }
-
-        response = None
-
         try:
-            with requests.post(
-                API_URL,
-                headers=headers,
-                json=payload,
-                timeout=(15, 120)
-            ) as response:
+            api_key = st.secrets["OPENROUTER_API_KEY"]
+
+            headers = {
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://streamlit.io",
+                "X-Title": "Roman Urdu Chatbot"
+            }
+
+            payload = {
+                "model": MODEL,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": SYSTEM_PROMPT
+                    },
+                    *st.session_state.messages
+                ],
+                "temperature": 0.7,
+                "max_tokens": 500,
+                "stream": False
+            }
+
+            with st.spinner("Soch raha hoon..."):
+
+                response = requests.post(
+                    API_URL,
+                    headers=headers,
+                    json=payload,
+                    timeout=60
+                )
 
                 response.raise_for_status()
 
-                data = response.json()
+                result = response.json()
+                reply = result["choices"][0]["message"]["content"]
 
-                choice = data.get("choices", [{}])[0]
-                message = choice.get("message", {})
-                full_response = message.get("content")
-
-                if not isinstance(full_response, str) or not full_response.strip():
-                    st.error("Model did not generate a final answer.")
-                    st.caption(
-                        f"Finish reason: {choice.get('finish_reason', 'unknown')}"
-                    )
-                    st.json(data)
+                if not reply or not reply.strip():
+                    st.error("Model ne empty response return kiya.")
                     st.stop()
 
-                response_placeholder.markdown(full_response)
+            st.markdown(reply)
 
-                st.session_state.messages.append({
-                    "role": "assistant",
-                    "content": full_response
-                })
+            # Save assistant response
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": reply
+            })
 
         except requests.exceptions.HTTPError:
-            st.error(f"Groq API error: {response.status_code}")
-            st.caption(response.text[:1000])
+            st.error(f"API Error: {response.status_code}")
+            st.code(response.text)
 
         except requests.exceptions.Timeout:
-            st.error("Request timed out. Please try again.")
+            st.error("Request timeout. Dobara try karein.")
 
         except requests.exceptions.RequestException as e:
             st.error(f"Connection error: {e}")
 
+        except KeyError:
+            st.error("API key ya response field missing hai.")
+
         except Exception as e:
-            st.error(f"Error: {e}")
+            st.error(f"Unexpected error: {e}")
